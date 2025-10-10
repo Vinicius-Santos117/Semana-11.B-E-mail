@@ -1,8 +1,6 @@
-# Ignore compiled Python files
-*.pyc
-
-# Ignore Python cache directories
+.env
 __pycache__/
-
-# Ignore virtual environment directories
+data.sqlite
 venv/
+
+

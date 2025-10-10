@@ -22,6 +22,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] =\
     'sqlite:///' + os.path.join(basedir, 'data.sqlite')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
+
 app.config['API_KEY'] = os.environ.get('API_KEY')
 app.config['API_URL'] = os.environ.get('API_URL')
 app.config['API_FROM'] = os.environ.get('API_FROM')
@@ -55,27 +56,37 @@ class User(db.Model):
     def __repr__(self):
         return '<User %r>' % self.username
 
-def send_simple_message(to, subject, newUser):
-    print('Enviando mensagem (POST)...', flush=True)
-    print('URL: ' + str(app.config['API_URL']), flush=True)
-    print('api: ' + str(app.config['API_KEY']), flush=True)
-    print('from: ' + str(app.config['API_FROM']), flush=True)
-    print('to: ' + str(to), flush=True)
-    print('subject: ' + str(app.config['FLASKY_MAIL_SUBJECT_PREFIX']) + ' ' + subject, flush=True)
-    print('text: ' + "Novo usuário cadastrado: " + newUser, flush=True)
 
-    resposta = requests.post(app.config['API_URL'], 
-                             auth=("api", app.config['API_KEY']), data={"from": app.config['API_FROM'], 
-                                                                        "to": to, 
-                                                                        "subject": app.config['FLASKY_MAIL_SUBJECT_PREFIX'] + ' ' + subject, 
-                                                                        "text": "Novo usuário cadastrado: " + newUser})
-        
-    print('Enviando mensagem (Resposta)...' + str(resposta) + ' - ' + datetime.now().strftime("%m/%d/%Y, %H:%M:%S"), flush=True)
+def send_simple_message(to, subject, prontuario, nome_aluno, username):
+    email_body = (
+        f"Novo usuário cadastrado no sistema:\n\n"
+        f"Prontuário: {prontuario}\n"
+        f"Nome do Aluno: {nome_aluno}\n"
+        f"Usuário (username): {username}"
+    )
+
+    print('Enviando e-mail para:', to, flush=True)
+    print('Corpo do e-mail:', email_body, flush=True)
+
+    resposta = requests.post(
+        app.config['API_URL'],
+        auth=("api", app.config['API_KEY']),
+        data={
+            "from": f"Sistema Flask <{app.config['API_FROM']}>",
+            "to": to,
+            "subject": app.config['FLASKY_MAIL_SUBJECT_PREFIX'] + ' ' + subject,
+            "text": email_body
+        }
+    )
+    print('Resposta do Mailgun:' + str(resposta) + ' - ' + datetime.now().strftime("%d/%m/%Y, %H:%M:%S"), flush=True)
     return resposta
 
 
+
 class NameForm(FlaskForm):
-    name = StringField('What is your name?', validators=[DataRequired()])
+    prontuario = StringField('Qual é o seu Prontuário?', validators=[DataRequired()])
+    nome_aluno = StringField('Qual é o seu Nome Completo?', validators=[DataRequired()])
+    name = StringField('Escolha um nome de usuário (username)', validators=[DataRequired()])
     submit = SubmitField('Submit')
 
 
@@ -94,30 +105,34 @@ def internal_server_error(e):
     return render_template('500.html'), 500
 
 
+
 @app.route('/', methods=['GET', 'POST'])
 def index():
     form = NameForm()
     if form.validate_on_submit():
         user = User.query.filter_by(username=form.name.data).first()
         if user is None:
+
             user = User(username=form.name.data)
             db.session.add(user)
             db.session.commit()
             session['known'] = False
 
-            print('Verificando variáveis de ambiente: Server log do PythonAnyWhere', flush=True)
-            print('FLASKY_ADMIN: ' + str(app.config['FLASKY_ADMIN']), flush=True)
-            print('URL: ' + str(app.config['API_URL']), flush=True)
-            print('api: ' + str(app.config['API_KEY']), flush=True)
-            print('from: ' + str(app.config['API_FROM']), flush=True)
-            print('to: ' + str([app.config['FLASKY_ADMIN'], "flaskaulasweb@zohomail.com"]), flush=True)
-            print('subject: ' + str(app.config['FLASKY_MAIL_SUBJECT_PREFIX']), flush=True)
-            print('text: ' + "Novo usuário cadastrado: " + form.name.data, flush=True)
 
-            if app.config['FLASKY_ADMIN']:                
-                print('Enviando mensagem...', flush=True)
-                send_simple_message([app.config['FLASKY_ADMIN'], "flaskaulasweb@zohomail.com"], 'Novo usuário', form.name.data)
-                print('Mensagem enviada...', flush=True)
+            prontuario_aluno = form.prontuario.data
+            nome_completo_aluno = form.nome_aluno.data
+
+            if app.config['FLASKY_ADMIN']:
+                print('Iniciando processo de envio de e-mail...', flush=True)
+
+                send_simple_message(
+                    to=[app.config['FLASKY_ADMIN'], "flaskaulasweb@zohomail.com"],
+                    subject='Novo Usuário Cadastrado',
+                    prontuario=prontuario_aluno,
+                    nome_aluno=nome_completo_aluno,
+                    username=user.username
+                )
+                print('Processo de envio de e-mail finalizado.', flush=True)
         else:
             session['known'] = True
         session['name'] = form.name.data
