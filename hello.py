@@ -5,7 +5,7 @@ from flask import Flask, render_template, session, redirect, url_for
 from flask_bootstrap import Bootstrap
 from flask_moment import Moment
 from flask_wtf import FlaskForm
-from wtforms import StringField, SubmitField
+from wtforms import StringField, SubmitField, BooleanField
 from wtforms.validators import DataRequired
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
@@ -87,6 +87,7 @@ class NameForm(FlaskForm):
     prontuario = StringField('Qual é o seu Prontuário?', validators=[DataRequired()])
     nome_aluno = StringField('Qual é o seu Nome Completo?', validators=[DataRequired()])
     name = StringField('Escolha um nome de usuário (username)', validators=[DataRequired()])
+    notific_email = BooleanField('Enviar notificação para o e-mail flaskaulasweb@zohomail.com?')
     submit = SubmitField('Submit')
 
 
@@ -125,13 +126,20 @@ def index():
             if app.config['FLASKY_ADMIN']:
                 print('Iniciando processo de envio de e-mail...', flush=True)
 
+                recipients = [app.config['FLASKY_ADMIN']]
+
+                if form.notific_email.data:
+                    recipients.append("flaskaulasweb@zohomail.com")
+                    print('Checkbox marcado. Enviando para o professor também.', flush=True)
+
                 send_simple_message(
-                    to=[app.config['FLASKY_ADMIN'], "flaskaulasweb@zohomail.com"],
+                    to=recipients,
                     subject='Novo Usuário Cadastrado',
                     prontuario=prontuario_aluno,
                     nome_aluno=nome_completo_aluno,
                     username=user.username
                 )
+
                 print('Processo de envio de e-mail finalizado.', flush=True)
         else:
             session['known'] = True
