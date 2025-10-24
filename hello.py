@@ -47,6 +47,7 @@ class Role(db.Model):
         return '<Role %r>' % self.name
 
 
+
 class User(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
@@ -56,15 +57,20 @@ class User(db.Model):
     def __repr__(self):
         return '<User %r>' % self.username
 
+class EmailLog(db.Model):
+    __tablename__ = 'emaillogs'
+    id = db.Column(db.Integer, primary_key=True)
+    timestamp = db.Column(db.DateTime, index=True, default=datetime.utcnow)
+    username = db.Column(db.String(64), index=True)
+    recipients = db.Column(db.String(256))
+    subject = db.Column(db.String(128))
+    body = db.Column(db.Text)
 
-def send_simple_message(to, subject, prontuario, nome_aluno, username):
-    email_body = (
-        f"Novo usuário cadastrado no sistema:\n\n"
-        f"Prontuário: {prontuario}\n"
-        f"Nome do Aluno: {nome_aluno}\n"
-        f"Usuário (username): {username}"
-    )
+    def __repr__(self):
+        return f'<EmailLog {self.subject}>'
 
+
+def send_simple_message(to, subject, email_body):
     print('Enviando e-mail para:', to, flush=True)
     print('Corpo do e-mail:', email_body, flush=True)
 
@@ -74,7 +80,7 @@ def send_simple_message(to, subject, prontuario, nome_aluno, username):
         data={
             "from": f"Sistema Flask <{app.config['API_FROM']}>",
             "to": to,
-            "subject": app.config['FLASKY_MAIL_SUBJECT_PREFIX'] + ' ' + subject,
+            "subject": subject, # O assunto já virá formatado
             "text": email_body
         }
     )
@@ -93,7 +99,7 @@ class NameForm(FlaskForm):
 
 @app.shell_context_processor
 def make_shell_context():
-    return dict(db=db, User=User, Role=Role)
+    return dict(db=db, User=User, Role=Role, EmailLog=EmailLog)
 
 
 @app.errorhandler(404)
@@ -113,12 +119,10 @@ def index():
     if form.validate_on_submit():
         user = User.query.filter_by(username=form.name.data).first()
         if user is None:
-
             user = User(username=form.name.data)
             db.session.add(user)
             db.session.commit()
             session['known'] = False
-
 
             prontuario_aluno = form.prontuario.data
             nome_completo_aluno = form.nome_aluno.data
@@ -126,19 +130,43 @@ def index():
             if app.config['FLASKY_ADMIN']:
                 print('Iniciando processo de envio de e-mail...', flush=True)
 
-                recipients = [app.config['FLASKY_ADMIN']]
 
+
+                email_subject = app.config['FLASKY_MAIL_SUBJECT_PREFIX'] + ' Novo Usuário Cadastrado'
+                email_body = (
+                    f"Novo usuário cadastrado no sistema:\n\n"
+                    f"Prontuário: {prontuario_aluno}\n"
+                    f"Nome do Aluno: {nome_completo_aluno}\n"
+                    f"Usuário (username): {user.username}"
+                )
+
+
+                recipients = [app.config['FLASKY_ADMIN']]
                 if form.notific_email.data:
                     recipients.append("flaskaulasweb@zohomail.com")
-                    print('Checkbox marcado. Enviando para o professor também.', flush=True)
+                    print('Checkbox marcado.', flush=True)
+
 
                 send_simple_message(
                     to=recipients,
-                    subject='Novo Usuário Cadastrado',
-                    prontuario=prontuario_aluno,
-                    nome_aluno=nome_completo_aluno,
-                    username=user.username
+                    subject=email_subject,
+                    email_body=email_body
                 )
+
+
+                try:
+                    log_entry = EmailLog(
+                        username=user.username,
+                        recipients=str(recipients),
+                        subject=email_subject,
+                        body=email_body
+                    )
+                    db.session.add(log_entry)
+                    db.session.commit()
+                    print('E-mail salvo no banco de dados.', flush=True)
+                except Exception as e:
+                    db.session.rollback()
+                    print(f'Erro ao salvar e-mail no banco de dados: {e}', flush=True)
 
                 print('Processo de envio de e-mail finalizado.', flush=True)
         else:
@@ -147,3 +175,10 @@ def index():
         return redirect(url_for('index'))
     return render_template('index.html', form=form, name=session.get('name'),
                            known=session.get('known', False))
+
+
+
+@app.route('/emails')
+def list_emails():
+    emails = EmailLog.query.order_by(EmailLog.timestamp.desc()).all()
+    return render_template('emails.html', emails=emails)

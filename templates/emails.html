@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Flasky - E-mails Enviados{% endblock %}
+
+{% block page_content %}
+<div class="page-header">
+    <h1>E-mails enviados</h1>
+    <p>Relação de e-mails enviados.</p>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-striped table-hover">
+        <thead>
+            <tr>
+                <th>De</th>
+                <th>Para</th>
+                <th>Assunto</th>
+                <th>Texto</th>
+                <th>Data/Hora</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if emails %}
+                {% for email in emails %}
+                <tr>
+                    <td>{{ email.username }}</td>
+
+                    <td>{{ email.recipients }}</td>
+
+                    <td>{{ email.subject }}</td>
+
+                    <td>
+                        <pre style="margin: 0; background-color: transparent; border: none; padding: 0;">{{ email.body }}</pre>
+                    </td>
+
+                    <td>
+                        {{ moment(email.timestamp).format('DD/MM/YYYY') }}
+                        <br>
+                        {{ moment(email.timestamp).format('HH:mm:ss') }}
+                    </td>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr>
+                    <td colspan="5" class="text-center">Nenhum e-mail foi enviado ou registrado ainda.</td>
+                </tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
